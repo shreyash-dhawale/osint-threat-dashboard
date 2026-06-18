@@ -1,0 +1,137 @@
+{% extends "base.html" %}
+{% block title %}Analytics — OSINT Dashboard{% endblock %}
+{% block page_title %}Analytics{% endblock %}
+{% block head %}
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.1/chart.umd.min.js"></script>
+{% endblock %}
+
+{% block content %}
+<div class="stat-grid" id="stat-grid">
+    <div class="stat-card">
+        <div class="stat-label">Total scans</div>
+        <div class="stat-val" id="s-total">—</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Critical / High</div>
+        <div class="stat-val" id="s-danger">—</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Average score</div>
+        <div class="stat-val" id="s-avg">—</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Clean targets</div>
+        <div class="stat-val" id="s-clean">—</div>
+    </div>
+</div>
+
+<div class="charts-grid">
+    <div class="card">
+        <div class="card-title">Verdict distribution</div>
+        <canvas id="donut-chart" height="200"></canvas>
+    </div>
+    <div class="card">
+        <div class="card-title">Scans by input type</div>
+        <canvas id="type-chart" height="200"></canvas>
+    </div>
+</div>
+
+<div class="card">
+    <div class="card-title">Top targets by threat score</div>
+    <div class="top-list" id="top-list">
+        <div style="color:#aaa;font-size:13px;padding:1rem 0">
+            Loading...
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const VP_COLORS = {
+        CRITICAL: '#E24B4A', HIGH: '#BA7517',
+        MEDIUM: '#378ADD', LOW: '#1D9E75', CLEAN: '#639922'
+    };
+    const VP_TEXT = {
+        CRITICAL: '#A32D2D', HIGH: '#633806',
+        MEDIUM: '#0C447C', LOW: '#085041', CLEAN: '#27500A'
+    };
+
+    async function loadAnalytics() {
+        const data = await fetch('/api/analytics').then(r => r.json());
+
+        document.getElementById('s-total').textContent = data.total;
+        document.getElementById('s-avg').textContent = data.avg_score + '/100';
+        const danger = (data.verdicts.CRITICAL || 0) + (data.verdicts.HIGH || 0);
+        document.getElementById('s-danger').textContent = danger;
+        document.getElementById('s-clean').textContent = data.verdicts.CLEAN || 0;
+
+        const vLabels = Object.keys(data.verdicts);
+        const vData = Object.values(data.verdicts);
+        new Chart(document.getElementById('donut-chart'), {
+            type: 'doughnut',
+            data: {
+                labels: vLabels,
+                datasets: [{
+                    data: vData,
+                    backgroundColor: vLabels.map(v => VP_COLORS[v] || '#ccc'),
+                    borderWidth: 2,
+                    borderColor: '#fff',
+                }]
+            },
+            options: {
+                plugins: {
+                    legend: {
+                        position: 'right',
+                        labels: { font: { size: 12 }, padding: 12 }
+                    }
+                },
+                cutout: '65%',
+            }
+        });
+
+        const tLabels = Object.keys(data.types);
+        const tData = Object.values(data.types);
+        new Chart(document.getElementById('type-chart'), {
+            type: 'bar',
+            data: {
+                labels: tLabels.map(l => l.charAt(0).toUpperCase() + l.slice(1)),
+                datasets: [{
+                    data: tData,
+                    backgroundColor: ['#378ADD', '#1D9E75', '#7F77DD'],
+                    borderRadius: 6,
+                    borderSkipped: false,
+                }]
+            },
+            options: {
+                plugins: { legend: { display: false } },
+                scales: {
+                    y: {
+                        beginAtZero: true, ticks: { stepSize: 1 },
+                        grid: { color: '#f0f1f5' }
+                    },
+                    x: { grid: { display: false } },
+                }
+            }
+        });
+
+        const list = document.getElementById('top-list');
+        if (!data.top || data.top.length === 0) {
+            list.innerHTML = '<div style="color:#aaa;font-size:13px;padding:1rem 0">No scans yet.</div>';
+            return;
+        }
+        list.innerHTML = data.top.map((t, i) => `
+    <div class="top-row">
+      <span class="top-rank">${i + 1}</span>
+      <span class="top-target">${t.target}</span>
+      <span class="verdict-pill vp-${(t.verdict || '').toLowerCase()}">
+        ${t.verdict}
+      </span>
+      <span class="top-score" style="color:${VP_TEXT[t.verdict] || '#444'}">
+        ${t.score}/100
+      </span>
+    </div>`).join('');
+    }
+    loadAnalytics();
+</script>
+{% endblock %}

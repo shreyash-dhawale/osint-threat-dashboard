@@ -1,0 +1,201 @@
+{% extends "base.html" %}
+{% block title %}Live Scan — OSINT Dashboard{% endblock %}
+{% block page_title %}Live Scan{% endblock %}
+
+{% block content %}
+<div class="scan-box">
+    <div class="scan-row">
+        <input class="scan-input" id="target-input" type="text" placeholder="Enter IP address, domain, or file hash..."
+            onkeydown="if(event.key==='Enter')runScan()" aria-label="Target to scan">
+        <button class="scan-btn" id="scan-btn" onclick="runScan()">
+            Scan
+        </button>
+    </div>
+    <div class="scan-hint">
+        <code>8.8.8.8</code>
+        <code>google.com</code>
+        <code>44d88612...</code>
+        Auto-detects IP, domain, or hash — no selection needed
+    </div>
+    <div class="loading-bar" id="loading-bar">
+        <div class="loading-fill" id="loading-fill"></div>
+    </div>
+</div>
+
+<div id="error-box" style="display:none;background:#FCEBEB;
+  border:1px solid #F7C1C1;border-radius:8px;padding:.75rem 1rem;
+  font-size:13px;color:#A32D2D;margin-bottom:1rem"></div>
+
+<div class="result-card" id="result-card">
+    <div class="result-header">
+        <span class="result-target" id="res-target"></span>
+        <span class="type-badge" id="res-type"></span>
+    </div>
+
+    <div class="score-section">
+        <div class="score-ring-wrap">
+            <svg viewBox="0 0 80 80" aria-hidden="true">
+                <circle cx="40" cy="40" r="32" fill="none" stroke="#f0f1f5" stroke-width="8" />
+                <circle cx="40" cy="40" r="32" fill="none" stroke="#E24B4A" stroke-width="8" stroke-dasharray="201.1"
+                    id="score-arc" stroke-dashoffset="201.1" stroke-linecap="round" transform="rotate(-90 40 40)" />
+            </svg>
+            <div class="score-center">
+                <div class="score-num" id="res-score">—</div>
+                <div class="score-denom">/100</div>
+            </div>
+        </div>
+        <div>
+            <div class="verdict-text" id="res-verdict"></div>
+            <div class="verdict-desc" id="res-desc"></div>
+            <div class="breakdown-row" id="res-breakdown"></div>
+        </div>
+    </div>
+
+    <div class="sources-grid">
+        <div class="source-cell">
+            <div class="source-name">VirusTotal</div>
+            <div class="source-val" id="res-vt-val">—</div>
+            <div class="source-sub">engine detections</div>
+            <div class="source-detail" id="res-vt-detail"></div>
+        </div>
+        <div class="source-cell">
+            <div class="source-name">AlienVault OTX</div>
+            <div class="source-val" id="res-otx-val">—</div>
+            <div class="source-sub">threat pulses</div>
+            <div class="source-detail" id="res-otx-detail"></div>
+        </div>
+        <div class="source-cell">
+            <div class="source-name">Shodan</div>
+            <div class="source-val" id="res-sh-val">—</div>
+            <div class="source-sub">open ports</div>
+            <div class="source-detail" id="res-sh-detail"></div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    const VERDICT_COLORS = {
+        CRITICAL: '#A32D2D', HIGH: '#633806',
+        MEDIUM: '#0C447C', LOW: '#27500A', CLEAN: '#27500A'
+    };
+    const VERDICT_DESCS = {
+        CRITICAL: 'Immediate investigation and blocking recommended',
+        HIGH: 'Prioritise within 24 hours',
+        MEDIUM: 'Investigate within 30 days',
+        LOW: 'Monitor for further activity',
+        CLEAN: 'No threat indicators detected'
+    };
+    const ARC_FULL = 201.1;
+
+    async function runScan() {
+        const input = document.getElementById('target-input');
+        const btn = document.getElementById('scan-btn');
+        const lb = document.getElementById('loading-bar');
+        const lf = document.getElementById('loading-fill');
+        const err = document.getElementById('error-box');
+        const card = document.getElementById('result-card');
+        const target = input.value.trim();
+        if (!target) return;
+
+        btn.disabled = true;
+        btn.textContent = 'Scanning...';
+        err.style.display = 'none';
+        card.style.display = 'none';
+        lb.style.display = 'block';
+        lf.style.width = '0%';
+
+        let w = 0;
+        const iv = setInterval(() => {
+            w += Math.random() * 15;
+            if (w > 88) w = 88;
+            lf.style.width = w + '%';
+        }, 200);
+
+        try {
+            const res = await fetch('/scan', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ target })
+            });
+            const data = await res.json();
+            clearInterval(iv);
+            lf.style.width = '100%';
+            setTimeout(() => { lb.style.display = 'none'; }, 300);
+
+            if (data.error) {
+                err.textContent = data.error;
+                err.style.display = 'block';
+                return;
+            }
+
+            const score = data.score;
+            const vt = data.results.virustotal || {};
+            const otx = data.results.otx || {};
+            const sh = data.results.shodan || {};
+            const verdict = score.verdict;
+            const color = VERDICT_COLORS[verdict] || '#888';
+
+            document.getElementById('res-target').textContent = data.target;
+            document.getElementById('res-type').textContent = data.type.toUpperCase();
+            document.getElementById('res-score').textContent = score.score;
+            document.getElementById('res-score').style.color = color;
+
+            const arc = document.getElementById('score-arc');
+            arc.setAttribute('stroke', color);
+            arc.setAttribute('stroke-dashoffset',
+                (ARC_FULL * (1 - score.score / 100)).toFixed(1));
+
+            vt = document.getElementById('res-verdict');
+            vt.textContent = verdict;
+            vt.className = 'verdict-text vc-' + verdict.toLowerCase();
+            document.getElementById('res-desc').textContent =
+                VERDICT_DESCS[verdict] || '';
+
+            const bd = document.getElementById('res-breakdown');
+            const brk = score.breakdown || {};
+            bd.innerHTML = `
+      <span class="breakdown-pill">VT +${brk.virustotal || 0}</span>
+      <span class="breakdown-pill">OTX +${brk.otx || 0}</span>
+      <span class="breakdown-pill">Shodan +${brk.shodan || 0}</span>`;
+
+            const vtR = data.results.virustotal || {};
+            const mal = vtR.malicious ?? '?';
+            const tot = vtR.total_engines ?? '?';
+            document.getElementById('res-vt-val').textContent = `${mal}/${tot}`;
+            const vtd = document.getElementById('res-vt-detail');
+            vtd.textContent = mal > 0 ? `${mal} engines flagged` : 'No detections';
+            vtd.className = 'source-detail ' + (mal > 0 ? 'sd-red' : 'sd-green');
+
+            const otxR = data.results.otx || {};
+            const pulses = otxR.pulse_count ?? '?';
+            document.getElementById('res-otx-val').textContent = pulses;
+            const otxd = document.getElementById('res-otx-detail');
+            otxd.textContent = pulses > 0 ? `${pulses} threat pulses` : 'No pulses';
+            otxd.className = 'source-detail ' + (pulses > 0 ? 'sd-amber' : 'sd-green');
+
+            const shR = data.results.shodan || {};
+            const ports = shR.open_ports || [];
+            document.getElementById('res-sh-val').textContent =
+                ports.length || (data.type !== 'ip' ? 'N/A' : '0');
+            const shd = document.getElementById('res-sh-detail');
+            shd.textContent = ports.length > 0
+                ? ports.slice(0, 4).join(', ') + (ports.length > 4 ? '...' : '')
+                : (data.type === 'ip' ? 'No open ports' : 'N/A for this type');
+            shd.className = 'source-detail ' +
+                (ports.length > 0 ? 'sd-amber' : 'sd-blue');
+
+            card.style.display = 'block';
+        } catch (e) {
+            clearInterval(iv);
+            lb.style.display = 'none';
+            err.textContent = 'Scan failed: ' + e.message;
+            err.style.display = 'block';
+        } finally {
+            btn.disabled = false;
+            btn.textContent = 'Scan';
+        }
+    }
+</script>
+{% endblock %}

@@ -1,0 +1,10 @@
+# Known malicious IPs
+185.220.101.1
+45.33.32.156
+
+# Domains
+google.com
+malware-traffic-analysis.net
+
+# File hash (Mirai botnet — public malware DB)
+44d88612fea8a8f36de82e1278abb02f

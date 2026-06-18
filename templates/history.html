@@ -1,0 +1,115 @@
+{% extends "base.html" %}
+{% block title %}Scan History — OSINT Dashboard{% endblock %}
+{% block page_title %}Scan History{% endblock %}
+
+{% block content %}
+<div class="stat-grid" style="grid-template-columns:repeat(3,1fr)">
+    <div class="stat-card">
+        <div class="stat-label">Total scans</div>
+        <div class="stat-val">{{ scans|length }}</div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Critical / High</div>
+        <div class="stat-val">
+            {{ scans|selectattr('verdict','in',['CRITICAL','HIGH'])|list|length }}
+        </div>
+    </div>
+    <div class="stat-card">
+        <div class="stat-label">Clean</div>
+        <div class="stat-val">
+            {{ scans|selectattr('verdict','equalto','CLEAN')|list|length }}
+        </div>
+    </div>
+</div>
+
+<div class="card">
+    <div style="display:flex;align-items:center;
+    justify-content:space-between;margin-bottom:1rem">
+        <div class="card-title" style="margin:0">All scans</div>
+        <input type="text" id="filter-input" placeholder="Filter by target..." oninput="filterTable()" style="padding:.4rem .75rem;border:1px solid #e8e9ed;
+             border-radius:6px;font-size:12.5px;width:200px">
+    </div>
+    <div class="table-wrap">
+        <table class="data-table" id="history-table">
+            <thead>
+                <tr>
+                    <th>Target</th>
+                    <th>Type</th>
+                    <th>Score</th>
+                    <th>Verdict</th>
+                    <th>VT</th>
+                    <th>OTX Pulses</th>
+                    <th>Trend</th>
+                    <th>Scanned at</th>
+                </tr>
+            </thead>
+            <tbody id="table-body">
+                {% for s in scans %}
+                <tr>
+                    <td class="mono">{{ s.target }}</td>
+                    <td>{{ s.target_type }}</td>
+                    <td>{{ s.score or 0 }}/100</td>
+                    <td>
+                        <span class="verdict-pill vp-{{ (s.verdict or 'unknown')|lower }}">
+                            {{ s.verdict or '—' }}
+                        </span>
+                    </td>
+                    <td>{{ s.vt_malicious if s.vt_malicious is not none else '—' }}</td>
+                    <td>{{ s.otx_pulses if s.otx_pulses is not none else '—' }}</td>
+                    <td id="trend-{{ loop.index }}" class="ts">—</td>
+                    <td class="ts">{{ s.scanned_at }}</td>
+                </tr>
+                {% else %}
+                <tr>
+                    <td colspan="8" style="text-align:center;
+          padding:2rem;color:#aaa">
+                        No scans yet. Run a scan on the Live Scan page.
+                    </td>
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+    function filterTable() {
+        const q = document.getElementById('filter-input')
+            .value.toLowerCase();
+        document.querySelectorAll('#table-body tr').forEach(tr => {
+            tr.style.display =
+                tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+        });
+    }
+
+    async function loadTrends() {
+        const rows = document.querySelectorAll('#table-body tr');
+        const seen = {};
+        rows.forEach((tr, i) => {
+            const target = tr.querySelector('.mono')?.textContent?.trim();
+            if (!target || seen[target]) return;
+            seen[target] = true;
+            fetch('/api/compare?target=' + encodeURIComponent(target))
+                .then(r => r.json())
+                .then(d => {
+                    const cell = document.getElementById('trend-' + (i + 1));
+                    if (!cell) return;
+                    if (d.score_delta === undefined) return;
+                    if (d.score_delta > 0) {
+                        cell.textContent = '⬆ +' + d.score_delta;
+                        cell.className = 'trend-up';
+                    } else if (d.score_delta < 0) {
+                        cell.textContent = '⬇ ' + d.score_delta;
+                        cell.className = 'trend-down';
+                    } else {
+                        cell.textContent = '➡ 0';
+                        cell.className = 'trend-flat';
+                    }
+                }).catch(() => { });
+        });
+    }
+    loadTrends();
+</script>
+{% endblock %}

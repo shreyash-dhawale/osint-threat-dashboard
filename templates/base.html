@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>{% block title %}OSINT Dashboard{% endblock %}</title>
+    <link rel="stylesheet" href="/static/style.css">
+    {% block head %}{% endblock %}
+</head>
+
+<body>
+    <div class="shell">
+
+        <!-- Sidebar -->
+        <nav class="sidebar" aria-label="Main navigation">
+            <div class="sidebar-logo">
+                <div class="logo-title">OSINT Dashboard</div>
+                <div class="logo-sub">Threat Intelligence Platform</div>
+            </div>
+            <div class="nav-section">
+                <div class="nav-label">Main</div>
+                <a href="/" class="nav-item {% if active=='scan' %}active{% endif %}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="11" cy="11" r="8" />
+                        <path d="m21 21-4.35-4.35" />
+                    </svg>
+                    Live Scan
+                </a>
+                <a href="/history" class="nav-item {% if active=='history' %}active{% endif %}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <circle cx="12" cy="12" r="10" />
+                        <polyline points="12 6 12 12 16 14" />
+                    </svg>
+                    Scan History
+                </a>
+                <a href="/analytics" class="nav-item {% if active=='analytics' %}active{% endif %}">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                        <line x1="18" y1="20" x2="18" y2="10" />
+                        <line x1="12" y1="20" x2="12" y2="4" />
+                        <line x1="6" y1="20" x2="6" y2="14" />
+                    </svg>
+                    Analytics
+                </a>
+            </div>
+        </nav>
+
+        <div class="main">
+            <header class="topbar">
+                <div class="topbar-title">{% block page_title %}{% endblock %}</div>
+                <div class="status-wrap">
+                    <div class="status-dot"></div>
+                    <span class="status-text">APIs connected</span>
+                </div>
+            </header>
+            <main class="content">
+                {% block content %}{% endblock %}
+            </main>
+        </div>
+
+    </div>
+    <footer style="text-align:center;padding:1rem 1.5rem;
+  font-size:11px;color:#aaa;border-top:1px solid #e8e9ed;
+  background:#fff;margin-top:auto">
+        Built by Shreyash Dhawale ·
+        For security research and educational purposes only ·
+        <a href="https://github.com/shreyash-dhawale/osint-threat-dashboard" style="color:#185FA5"
+            target="_blank">GitHub</a>
+    </footer>
+    {% block scripts %}{% endblock %}
+</body>
+
+</html>
